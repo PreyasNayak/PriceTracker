@@ -9,7 +9,8 @@ import {
   getProducts,
   getProductById,
   updateProduct,
-  deleteProduct
+  deleteProduct,
+  getProductPriceHistory
 } from "../controllers/product.controller.js";
 
 import {
@@ -22,27 +23,30 @@ const router = express.Router();
 // All product routes require authentication
 router.use(protect);
 
-// CREATE
+// Create product
 router.post(
   "/",
   validate(createProductSchema),
   createProduct
 );
 
-// READ ALL
+// Get all products
 router.get("/", getProducts);
 
-// READ ONE
+// Get a product's price history
+router.get("/:id/history", getProductPriceHistory);
+
+// Get one product
 router.get("/:id", getProductById);
 
-// UPDATE
+// Update product
 router.patch(
   "/:id",
   validate(updateProductSchema),
   updateProduct
 );
 
-// DELETE
+// Delete product
 router.delete("/:id", deleteProduct);
 
 export default router;

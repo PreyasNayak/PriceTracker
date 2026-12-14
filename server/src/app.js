@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 // Import route files
 import authRoutes from "./routes/auth.routes.js";
 import productRoutes from "./routes/product.routes.js";
+import alertRoutes from "./routes/alert.routes.js";
 
 const app = express();
 
@@ -59,5 +60,8 @@ app.use("/api/auth", authRoutes);
 
 // Product routes
 app.use("/api/products", productRoutes);
+
+// Alert routes
+app.use("/api/alerts", alertRoutes);
 
 export default app;

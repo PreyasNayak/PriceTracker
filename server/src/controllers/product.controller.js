@@ -1,40 +1,42 @@
 
 import Product from "../models/Product.js";
+import PriceHistory from "../models/PriceHistory.js";
+import { createPriceAlert } from "../services/alert.service.js";
 
-// CREATE PRODUCT
+// 1. Create a product
 export const createProduct = async (req, res) => {
   try {
-    const {
-      title,
-      productUrl,
-      imageUrl,
-      store,
-      currentPrice,
-      targetPrice,
-      currency
-    } = req.body;
-
     const product = await Product.create({
-      user: req.userId,
-      title,
-      productUrl,
-      imageUrl,
-      store,
-      currentPrice,
-      targetPrice,
-      currency
+      ...req.body,
+      user: req.userId
     });
+
+    // Record the initial price
+    await PriceHistory.create({
+      product: product._id,
+      user: req.userId,
+      price: product.currentPrice,
+      currency: product.currency
+    });
+
+    // Check whether the target price has already been reached
+    try {
+      await createPriceAlert(product);
+    } catch (alertError) {
+      console.error("Price alert creation failed:", alertError);
+    }
 
     return res.status(201).json({
       success: true,
       message: "Product added successfully",
       product
     });
+
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
-        message: "You are already tracking this product"
+        message: "This product URL is already being tracked"
       });
     }
 
@@ -42,12 +44,13 @@ export const createProduct = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to add product"
+      message: "Failed to create product"
     });
   }
 };
 
-// GET ALL PRODUCTS OF LOGGED-IN USER
+
+// 2. Get all products belonging to the logged-in user
 export const getProducts = async (req, res) => {
   try {
     const products = await Product.find({
@@ -59,17 +62,19 @@ export const getProducts = async (req, res) => {
       count: products.length,
       products
     });
+
   } catch (error) {
     console.error("Get products error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Unable to fetch products"
+      message: "Failed to fetch products"
     });
   }
 };
 
-// GET SINGLE PRODUCT
+
+// 3. Get a single product
 export const getProductById = async (req, res) => {
   try {
     const product = await Product.findOne({
@@ -88,6 +93,7 @@ export const getProductById = async (req, res) => {
       success: true,
       product
     });
+
   } catch (error) {
     if (error.name === "CastError") {
       return res.status(400).json({
@@ -100,15 +106,33 @@ export const getProductById = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to fetch product"
+      message: "Failed to fetch product"
     });
   }
 };
 
-// UPDATE PRODUCT
+
+// 4. Update a product
 export const updateProduct = async (req, res) => {
   try {
-    const product = await Product.findOneAndUpdate(
+    const existingProduct = await Product.findOne({
+      _id: req.params.id,
+      user: req.userId
+    });
+
+    if (!existingProduct) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found"
+      });
+    }
+
+    // Store old values before updating
+    const oldPrice = existingProduct.currentPrice;
+    const oldCurrency = existingProduct.currency;
+    const oldTargetPrice = existingProduct.targetPrice;
+
+    const updatedProduct = await Product.findOneAndUpdate(
       {
         _id: req.params.id,
         user: req.userId
@@ -122,18 +146,42 @@ export const updateProduct = async (req, res) => {
       }
     );
 
-    if (!product) {
-      return res.status(404).json({
-        success: false,
-        message: "Product not found"
+    // Record history if price or currency changed
+    if (
+      updatedProduct.currentPrice !== oldPrice ||
+      updatedProduct.currency !== oldCurrency
+    ) {
+      await PriceHistory.create({
+        product: updatedProduct._id,
+        user: req.userId,
+        price: updatedProduct.currentPrice,
+        currency: updatedProduct.currency
       });
+    }
+
+    // Check whether target price was newly reached
+    const wasTargetReached = oldPrice <= oldTargetPrice;
+
+    const isTargetReached =
+      updatedProduct.currentPrice <= updatedProduct.targetPrice;
+
+    if (!wasTargetReached && isTargetReached) {
+      try {
+        await createPriceAlert(updatedProduct);
+      } catch (alertError) {
+        console.error(
+          "Price alert creation failed:",
+          alertError
+        );
+      }
     }
 
     return res.status(200).json({
       success: true,
       message: "Product updated successfully",
-      product
+      product: updatedProduct
     });
+
   } catch (error) {
     if (error.name === "CastError") {
       return res.status(400).json({
@@ -145,7 +193,7 @@ export const updateProduct = async (req, res) => {
     if (error.code === 11000) {
       return res.status(409).json({
         success: false,
-        message: "You are already tracking this product URL"
+        message: "This product URL is already being tracked"
       });
     }
 
@@ -153,12 +201,13 @@ export const updateProduct = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to update product"
+      message: "Failed to update product"
     });
   }
 };
 
-// DELETE PRODUCT
+
+// 5. Delete a product
 export const deleteProduct = async (req, res) => {
   try {
     const product = await Product.findOneAndDelete({
@@ -173,10 +222,17 @@ export const deleteProduct = async (req, res) => {
       });
     }
 
+    // Delete associated price history
+    await PriceHistory.deleteMany({
+      product: product._id,
+      user: req.userId
+    });
+
     return res.status(200).json({
       success: true,
       message: "Product deleted successfully"
     });
+
   } catch (error) {
     if (error.name === "CastError") {
       return res.status(400).json({
@@ -189,7 +245,51 @@ export const deleteProduct = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to delete product"
+      message: "Failed to delete product"
+    });
+  }
+};
+
+
+// 6. Get price history of a product
+export const getProductPriceHistory = async (req, res) => {
+  try {
+    const product = await Product.findOne({
+      _id: req.params.id,
+      user: req.userId
+    });
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found"
+      });
+    }
+
+    const history = await PriceHistory.find({
+      product: product._id,
+      user: req.userId
+    }).sort({ recordedAt: 1 });
+
+    return res.status(200).json({
+      success: true,
+      count: history.length,
+      history
+    });
+
+  } catch (error) {
+    if (error.name === "CastError") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID"
+      });
+    }
+
+    console.error("Get price history error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch price history"
     });
   }
 };
