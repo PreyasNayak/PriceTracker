@@ -1,185 +1,56 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Package, Target, Bell, Wallet, Plus, ArrowUpRight } from "lucide-react";
+import api from "../services/api";
 
-import {
-  Package,
-  TrendingDown,
-  Bell,
-  Wallet,
-  Plus,
-  ArrowDownRight,
-  ArrowUpRight,
-  Search,
-  MoreHorizontal
-} from "lucide-react";
-
-const stats = [
-  {
-    title: "Tracked Products",
-    value: "24",
-    change: "+3 this month",
-    icon: Package
-  },
-  {
-    title: "Price Drops",
-    value: "08",
-    change: "Across your products",
-    icon: TrendingDown
-  },
-  {
-    title: "Active Alerts",
-    value: "05",
-    change: "2 new notifications",
-    icon: Bell
-  },
-  {
-    title: "Potential Savings",
-    value: "₹4,250",
-    change: "If targets are reached",
-    icon: Wallet
-  }
-];
-
-const products = [
-  {
-    name: "Sony WH-1000XM5",
-    store: "Amazon",
-    current: "₹24,990",
-    target: "₹21,000",
-    change: "-12.5%",
-    status: "Price dropped"
-  },
-  {
-    name: "Apple AirPods Pro 2",
-    store: "Amazon",
-    current: "₹19,900",
-    target: "₹17,000",
-    change: "-5.2%",
-    status: "Tracking"
-  },
-  {
-    name: "Samsung Galaxy Watch",
-    store: "Flipkart",
-    current: "₹18,499",
-    target: "₹15,000",
-    change: "+2.1%",
-    status: "Price increased"
-  }
-];
+const money = (n, currency = "INR") => new Intl.NumberFormat("en-IN", {
+  style: "currency", currency, maximumFractionDigits: 0
+}).format(Number(n || 0));
 
 export default function Dashboard() {
-  return (
-    <div className="dashboard">
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">OVERVIEW</p>
-          <h1>Dashboard</h1>
-          <p className="muted">Track prices. Save smarter.</p>
-        </div>
+  const [products, setProducts] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-        <div className="topbar-actions">
-          <button className="icon-button">
-            <Bell size={19} />
-          </button>
-          <div className="avatar">P</div>
-        </div>
-      </header>
+  useEffect(() => {
+    Promise.all([api.get("/products"), api.get("/alerts")])
+      .then(([p, a]) => {
+        setProducts(p.data.products || []);
+        setUnread(a.data.unreadCount || 0);
+      })
+      .catch(e => setError(e.response?.data?.message || "Could not load dashboard data."))
+      .finally(() => setLoading(false));
+  }, []);
 
-      <section className="welcome-row">
-        <div>
-          <h2>Welcome back!</h2>
-          <p>Here's what's happening with your tracked products.</p>
-        </div>
+  if (loading) return <div className="loading-screen">Loading your dashboard...</div>;
 
-        <button className="primary-button">
-          <Plus size={18} />
-          Add Product
-        </button>
-      </section>
+  const reached = products.filter(p => Number(p.currentPrice) <= Number(p.targetPrice)).length;
+  const savings = products.reduce((sum,p) => sum + Math.max(Number(p.currentPrice)-Number(p.targetPrice),0),0);
+  const stats = [
+    { label:"Tracked products", value:products.length, note:"Products in your account", icon:Package },
+    { label:"Targets reached", value:reached, note:"At or below target price", icon:Target },
+    { label:"Unread alerts", value:unread, note:"Notifications waiting", icon:Bell },
+    { label:"Potential savings", value:money(savings), note:"Current price minus target", icon:Wallet }
+  ];
 
-      <section className="stats-grid">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-
-          return (
-            <article className="stat-card" key={stat.title}>
-              <div className="stat-top">
-                <span>{stat.title}</span>
-                <Icon size={20} />
-              </div>
-              <h2>{stat.value}</h2>
-              <p>{stat.change}</p>
-            </article>
-          );
-        })}
-      </section>
-
-      <section className="products-section">
-        <div className="section-heading">
-          <div>
-            <h2>Tracked Products</h2>
-            <p>Monitor your favourite products.</p>
-          </div>
-
-          <button className="secondary-button">
-            View all
-          </button>
-        </div>
-
-        <div className="table-toolbar">
-          <div className="search-box">
-            <Search size={17} />
-            <input placeholder="Search products..." />
-          </div>
-        </div>
-
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>PRODUCT</th>
-                <th>STORE</th>
-                <th>CURRENT PRICE</th>
-                <th>TARGET PRICE</th>
-                <th>CHANGE</th>
-                <th>STATUS</th>
-                <th></th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {products.map((product) => (
-                <tr key={product.name}>
-                  <td className="product-name">
-                    {product.name}
-                  </td>
-                  <td>{product.store}</td>
-                  <td>{product.current}</td>
-                  <td>{product.target}</td>
-                  <td className={
-                    product.change.startsWith("-")
-                      ? "positive"
-                      : "negative"
-                  }>
-                    {product.change.startsWith("-")
-                      ? <ArrowDownRight size={15} />
-                      : <ArrowUpRight size={15} />}
-                    {product.change}
-                  </td>
-                  <td>
-                    <span className="status-pill">
-                      {product.status}
-                    </span>
-                  </td>
-                  <td>
-                    <button className="icon-button">
-                      <MoreHorizontal size={18} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  );
+  return <div className="page">
+    <header className="page-header">
+      <div><p className="eyebrow">OVERVIEW</p><h1>Dashboard</h1><p className="muted">Track prices. Make smarter buying decisions.</p></div>
+      <Link className="button button-primary" to="/products/new"><Plus size={17}/> Add product</Link>
+    </header>
+    {error && <div className="alert-error">{error}</div>}
+    <section className="stats-grid">
+      {stats.map(({label,value,note,icon:Icon}) => <article className="stat-card" key={label}>
+        <div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong className="stat-value">{value}</strong><p>{note}</p>
+      </article>)}
+    </section>
+    <section className="panel">
+      <div className="section-heading"><div><h2>Recently tracked</h2><p>Your latest products and target prices.</p></div><Link className="text-link" to="/products">View all <ArrowUpRight size={15}/></Link></div>
+      {products.length===0 ? <div className="empty-state"><Package size={30}/><h3>No products yet</h3><p>Add a product to start tracking its price.</p><Link className="button button-primary" to="/products/new"><Plus size={16}/> Add your first product</Link></div> :
+      <div className="table-wrap"><table><thead><tr><th>PRODUCT</th><th>STORE</th><th>CURRENT PRICE</th><th>TARGET PRICE</th><th>STATUS</th><th></th></tr></thead><tbody>
+        {products.slice(0,6).map(p=><tr key={p._id}><td><Link className="table-product" to={`/products/${p._id}`}>{p.title}</Link></td><td>{p.store}</td><td>{money(p.currentPrice,p.currency)}</td><td>{money(p.targetPrice,p.currency)}</td><td><span className={`status ${p.currentPrice<=p.targetPrice?"status-reached":"status-tracking"}`}>{p.currentPrice<=p.targetPrice?"Target reached":"Tracking"}</span></td><td><Link className="text-link" to={`/products/${p._id}`}>Details</Link></td></tr>)}
+      </tbody></table></div>}
+    </section>
+  </div>;
 }

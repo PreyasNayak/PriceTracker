@@ -1,44 +1,24 @@
-
-import {
-  BrowserRouter,
-  Routes,
-  Route
-} from "react-router-dom";
-
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
-import Sidebar from "./components/Sidebar";
-
+import AppLayout from "./components/AppLayout";
 import Dashboard from "./pages/Dashboard";
+import Products from "./pages/Products";
+import ProductDetails from "./pages/ProductDetails";
+import Notifications from "./pages/Notifications";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 
-function DashboardLayout() {
-  return (
-    <div className="app-shell">
-      <Sidebar />
-      <main className="main-content">
-        <Dashboard />
-      </main>
-    </div>
-  );
+export default function App(){
+  return <BrowserRouter><AuthProvider><Routes>
+    <Route path="/login" element={<Login/>}/><Route path="/register" element={<Register/>}/>
+    <Route element={<ProtectedRoute/>}><Route element={<AppLayout/>}>
+      <Route path="/" element={<Dashboard/>}/>
+      <Route path="/products" element={<Products/>}/>
+      <Route path="/products/new" element={<Products/>}/>
+      <Route path="/products/:id" element={<ProductDetails/>}/>
+      <Route path="/notifications" element={<Notifications/>}/>
+    </Route></Route>
+    <Route path="*" element={<Navigate to="/" replace/>}/>
+  </Routes></AuthProvider></BrowserRouter>;
 }
-
-function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-
-          <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<DashboardLayout />} />
-          </Route>
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
-  );
-}
-
-export default App;
