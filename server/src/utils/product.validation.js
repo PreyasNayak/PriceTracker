@@ -38,6 +38,7 @@ export const createProductSchema = z.object({
   ...productFields
 });
 
+
 export const updateProductSchema = z.object({
   title: productFields.title.optional(),
   productUrl: productFields.productUrl.optional(),
@@ -45,7 +46,7 @@ export const updateProductSchema = z.object({
   store: productFields.store.optional(),
   currentPrice: productFields.currentPrice.optional(),
   targetPrice: productFields.targetPrice.optional(),
-  currency: productFields.currency.optional(),
+  currency: z.enum(["INR", "USD"]).optional(),
   isActive: productFields.isActive
 }).refine(
   (data) => Object.keys(data).length > 0,
