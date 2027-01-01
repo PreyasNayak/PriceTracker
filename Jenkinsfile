@@ -71,7 +71,7 @@ pipeline {
                     script {
                         try {
                             bat 'copy /Y "%ENV_FILE%" "server\\.env" >NUL'
-                            bat '"C:\\Users\\preya\\.docker\\cli-plugins\\docker-compose.exe" up -d --no-build'
+                            bat '"C:\\Users\\preya\\.docker\\cli-plugins\\docker-compose.exe" -p pricetracker up -d --no-build'
                         } finally {
                             bat 'if exist "server\\.env" del /F /Q "server\\.env"'
                         }
