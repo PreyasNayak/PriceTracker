@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -63,15 +62,40 @@ pipeline {
                 bat 'docker build -t %FRONTEND_IMAGE%:%BUILD_NUMBER% -t %FRONTEND_IMAGE%:latest ./client'
             }
         }
+
+        stage('Deploy with Docker Compose') {
+            steps {
+                withCredentials([
+                    file(credentialsId: 'pricetracker-env', variable: 'ENV_FILE')
+                ]) {
+                    script {
+                        try {
+                            bat 'copy /Y "%ENV_FILE%" "server\\.env" >NUL'
+                            bat 'docker compose up -d --no-build'
+                        } finally {
+                            bat 'if exist "server\\.env" del /F /Q "server\\.env"'
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                bat '''
+                    powershell -NoProfile -Command "$ErrorActionPreference='Stop'; for ($i = 0; $i -lt 12; $i++) { try { $r = Invoke-RestMethod 'http://localhost:3000/api/health' -TimeoutSec 5; if ($r.success -eq $true) { Write-Host 'PriceTracker deployment is healthy'; exit 0 } } catch { Start-Sleep -Seconds 5 } }; Write-Error 'Deployment health check failed'; exit 1"
+                '''
+            }
+        }
     }
 
     post {
         success {
-            echo 'PriceTracker CI pipeline completed successfully!'
+            echo 'PriceTracker CI/CD pipeline completed successfully!'
         }
 
         failure {
-            echo 'PriceTracker CI pipeline failed. Check the stage logs.'
+            echo 'PriceTracker CI/CD pipeline failed. Check the stage logs.'
         }
     }
 }

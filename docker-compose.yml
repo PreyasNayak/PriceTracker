@@ -19,7 +19,7 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile
-    image: pricetracker-backend:1.0
+    image: pricetracker-backend:latest
     container_name: pricetracker-backend
     restart: unless-stopped
     ports:
@@ -41,7 +41,7 @@ services:
     build:
       context: ./client
       dockerfile: Dockerfile
-    image: pricetracker-frontend:1.0
+    image: pricetracker-frontend:latest
     container_name: pricetracker-frontend
     restart: unless-stopped
     ports:
