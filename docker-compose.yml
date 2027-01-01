@@ -1,0 +1,59 @@
+
+services:
+
+  mongodb:
+    image: mongo:8
+    container_name: pricetracker-mongodb
+    restart: unless-stopped
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - pricetracker-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    image: pricetracker-backend:1.0
+    container_name: pricetracker-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - ./server/.env
+    environment:
+      PORT: 5000
+      MONGODB_URI: mongodb://mongodb:27017/pricetracker
+      CLIENT_URL: http://localhost:3000
+      NODE_ENV: production
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - pricetracker-network
+
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    image: pricetracker-frontend:1.0
+    container_name: pricetracker-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - pricetracker-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  pricetracker-network:
+    driver: bridge
